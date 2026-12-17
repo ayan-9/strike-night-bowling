@@ -35,3 +35,4 @@ crashlytics-build.properties
 *.apk
 *.aab
 *.unitypackage
+.claude/
