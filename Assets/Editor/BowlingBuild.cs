@@ -16,6 +16,8 @@ public static class BowlingBuild
         PlayerSettings.WebGL.decompressionFallback = true;
         PlayerSettings.WebGL.dataCaching = true;
         PlayerSettings.runInBackground = true;
+        // smaller wasm, lower build memory
+        PlayerSettings.SetIl2CppCodeGeneration(UnityEditor.Build.NamedBuildTarget.WebGL, UnityEditor.Build.Il2CppCodeGeneration.OptimizeSize);
         Build(BuildTarget.WebGL, "Builds/WebGL");
     }
 
