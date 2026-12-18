@@ -279,7 +279,7 @@ public class BowlingUI : MonoBehaviour
             if (i < n.lobbyNames.Count)
             {
                 string hex = ColorUtility.ToHtmlStringRGB(BowlingSandbox.PlayerColors[i]);
-                sb.Append("<color=#").Append(hex).Append(">»</color>  ").Append(n.lobbyNames[i]);
+                sb.Append("<color=#").Append(hex).Append(">></color>  ").Append(n.lobbyNames[i]);
                 if (i == 0) sb.Append("  <size=24><color=#FFC83D>HOST</color></size>");
                 if (n.lobbyIds[i] == n.LocalId) sb.Append("  <size=24><color=#5CE6FF>YOU</color></size>");
             }
@@ -592,8 +592,8 @@ public class BowlingUI : MonoBehaviour
         var bimg = Img(baseRT, circle, new Color(1f, 1f, 1f, 0.16f));
         bimg.raycastTarget = true;
         Img(Rect("Rim", baseRT, Center, Vector2.zero, new Vector2(344, 344)), circle, new Color(Cyan.r, Cyan.g, Cyan.b, 0.12f));
-        Label(baseRT, "‹", 90, new Color(1, 1, 1, 0.45f), new Vector2(-118, 8), new Vector2(60, 110));
-        Label(baseRT, "›", 90, new Color(1, 1, 1, 0.45f), new Vector2(118, 8), new Vector2(60, 110));
+        Label(baseRT, "<", 80, new Color(1, 1, 1, 0.45f), new Vector2(-118, 8), new Vector2(60, 110)).supportRichText = false;
+        Label(baseRT, ">", 80, new Color(1, 1, 1, 0.45f), new Vector2(118, 8), new Vector2(60, 110)).supportRichText = false;
         Label(baseRT, "MOVE", 24, new Color(1, 1, 1, 0.75f), new Vector2(0, -195), new Vector2(200, 34));
         var knob = Rect("Knob", baseRT, Center, Vector2.zero, new Vector2(140, 140));
         Img(knob, circle, new Color(Cyan.r, Cyan.g, Cyan.b, 0.95f));
@@ -617,10 +617,10 @@ public class BowlingUI : MonoBehaviour
         hold.onUp = TouchInput.ReleaseThrow;
         th.gameObject.AddComponent<Juice>();
 
-        aimL = HoldButton(aimRoot, "‹  AIM", BR, new Vector2(-345, 510), Cyan);
-        aimR = HoldButton(aimRoot, "AIM  ›", BR, new Vector2(-115, 510), Cyan);
-        spinL = HoldButton(aimRoot, "‹  SPIN", BR, new Vector2(-345, 620), Pink);
-        spinR = HoldButton(aimRoot, "SPIN  ›", BR, new Vector2(-115, 620), Pink);
+        aimL = HoldButton(aimRoot, "<  AIM", BR, new Vector2(-345, 510), Cyan);
+        aimR = HoldButton(aimRoot, "AIM  >", BR, new Vector2(-115, 510), Cyan);
+        spinL = HoldButton(aimRoot, "<  SPIN", BR, new Vector2(-345, 620), Pink);
+        spinR = HoldButton(aimRoot, "SPIN  >", BR, new Vector2(-115, 620), Pink);
 
         // camera + menu (top corners)
         var cam = Button(root, "CAM", Vector2.zero, new Vector2(150, 84), new Color(0.2f, 0.55f, 0.78f), 30, TouchInput.PressCam);
@@ -654,7 +654,7 @@ public class BowlingUI : MonoBehaviour
         var rt = Rect("Hold_" + label, p, anchor, pos, new Vector2(210, 92));
         var img = Img(rt, rounded, new Color(accent.r * 0.45f, accent.g * 0.45f, accent.b * 0.45f, 0.85f));
         img.raycastTarget = true;
-        Label(rt, label, 30, Color.white, Vector2.zero, new Vector2(200, 80));
+        Label(rt, label, 30, Color.white, Vector2.zero, new Vector2(200, 80)).supportRichText = false;
         rt.gameObject.AddComponent<Juice>();
         var h = rt.gameObject.AddComponent<Hold>();
         h.image = img; h.idle = img.color; h.active = accent;
