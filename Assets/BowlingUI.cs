@@ -58,6 +58,19 @@ public class BowlingUI : MonoBehaviour
     GameObject lobbyStartGO, lobbyCopyGO;
     Image lobbyStartImg;
     BowlingNet Net => game.Net;
+
+    // touch / mobile
+    CanvasGroup touchGroup, touchAimGroup;
+    RectTransform powerRT, camChipRT;
+    Vector2 powerPos0, camPos0;
+    bool touchMode, layoutTouch;
+    Stick stick;
+    Hold aimL, aimR, spinL, spinR;
+    Image throwRing, throwImg;
+    Text menuBtnText;
+    float menuArmT = -99f;
+    GameObject rotateHint, fullBtn;
+    public bool TouchMode => touchMode;
     bool Offline => Net == null || Net.state == BowlingNet.State.Offline;
 
     // ================================================================== setup
@@ -90,6 +103,7 @@ public class BowlingUI : MonoBehaviour
         BuildGameOver();
         BuildMenu();
         BuildLobby();
+        BuildTouch();
     }
 
     static readonly Vector2 Center = new Vector2(0.5f, 0.5f);
@@ -265,11 +279,11 @@ public class BowlingUI : MonoBehaviour
             if (i < n.lobbyNames.Count)
             {
                 string hex = ColorUtility.ToHtmlStringRGB(BowlingSandbox.PlayerColors[i]);
-                sb.Append("<color=#").Append(hex).Append(">●</color>  ").Append(n.lobbyNames[i]);
+                sb.Append("<color=#").Append(hex).Append(">»</color>  ").Append(n.lobbyNames[i]);
                 if (i == 0) sb.Append("  <size=24><color=#FFC83D>HOST</color></size>");
                 if (n.lobbyIds[i] == n.LocalId) sb.Append("  <size=24><color=#5CE6FF>YOU</color></size>");
             }
-            else sb.Append("<color=#FFFFFF40>○  waiting for player...</color>");
+            else sb.Append("<color=#FFFFFF40>·  waiting for player...</color>");
             sb.Append('\n');
         }
         lobbyList.text = busy ? "" : sb.ToString().TrimEnd();
@@ -300,6 +314,7 @@ public class BowlingUI : MonoBehaviour
 
         // power / aim / spin panel
         var pp = Rect("PowerPanel", root, Vector2.zero, new Vector2(30, 30), new Vector2(480, 170), Vector2.zero);
+        powerRT = pp;
         Img(pp, rounded, PanelCol);
         powerGroup = pp.gameObject.AddComponent<CanvasGroup>();
         Label(pp, "POWER", 24, Gold, new Vector2(-170, 55), new Vector2(120, 30), TextAnchor.MiddleLeft);
@@ -316,6 +331,7 @@ public class BowlingUI : MonoBehaviour
 
         // camera / turn chip
         var cc = Rect("CamChip", root, new Vector2(1f, 0f), new Vector2(-30, 30), new Vector2(460, 110), new Vector2(1f, 0f));
+        camChipRT = cc;
         Img(cc, rounded, PanelCol);
         camText = Label(cc, "", 24, Cyan, new Vector2(0, 22), new Vector2(440, 30));
         turnText = Label(cc, "", 22, new Color(1, 1, 1, 0.85f), new Vector2(0, -20), new Vector2(440, 30));
@@ -551,8 +567,186 @@ public class BowlingUI : MonoBehaviour
             game.PlayerName(game.CurrentPlayer) + "   ·   FRAME " + (game.CurrentFrame + 1) + "   ·   BALL " + (game.RollInFrame + 1)
             + (game.IsOnline && !game.IsGameOver ? (game.IsMyTurn ? "   ·   <color=#FFC83D>YOUR TURN</color>" : "   ·   watching") : "");
 
+        UpdateTouch(dt, t);
         AnimatePopup(dt);
         AnimateBanner(dt);
+    }
+
+    // ================================================================== touch controls (phones / tablets)
+
+    void BuildTouch()
+    {
+        powerPos0 = powerRT.anchoredPosition;
+        camPos0 = camChipRT.anchoredPosition;
+
+        var root = Stretch("Touch", canvasT);
+        touchGroup = root.gameObject.AddComponent<CanvasGroup>();
+        touchGroup.alpha = 0f; touchGroup.blocksRaycasts = false; touchGroup.interactable = false;
+
+        var aimRoot = Stretch("AimControls", root);
+        touchAimGroup = aimRoot.gameObject.AddComponent<CanvasGroup>();
+        var BL = Vector2.zero; var BR = new Vector2(1f, 0f);
+
+        // joystick: drag left / right to move the ball
+        var baseRT = Rect("Joystick", aimRoot, BL, new Vector2(230, 250), new Vector2(330, 330));
+        var bimg = Img(baseRT, circle, new Color(1f, 1f, 1f, 0.16f));
+        bimg.raycastTarget = true;
+        Img(Rect("Rim", baseRT, Center, Vector2.zero, new Vector2(344, 344)), circle, new Color(Cyan.r, Cyan.g, Cyan.b, 0.12f));
+        Label(baseRT, "‹", 90, new Color(1, 1, 1, 0.45f), new Vector2(-118, 8), new Vector2(60, 110));
+        Label(baseRT, "›", 90, new Color(1, 1, 1, 0.45f), new Vector2(118, 8), new Vector2(60, 110));
+        Label(baseRT, "MOVE", 24, new Color(1, 1, 1, 0.75f), new Vector2(0, -195), new Vector2(200, 34));
+        var knob = Rect("Knob", baseRT, Center, Vector2.zero, new Vector2(140, 140));
+        Img(knob, circle, new Color(Cyan.r, Cyan.g, Cyan.b, 0.95f));
+        stick = baseRT.gameObject.AddComponent<Stick>();
+        stick.knob = knob; stick.radius = 115f;
+
+        // big hold-to-throw button with a power ring
+        var th = Rect("Throw", aimRoot, BR, new Vector2(-230, 250), new Vector2(300, 300));
+        throwImg = Img(th, circle, Pink);
+        throwImg.raycastTarget = true;
+        throwRing = Img(Rect("Ring", th, Center, Vector2.zero, new Vector2(330, 330)), circle, Gold);
+        throwRing.type = Image.Type.Filled;
+        throwRing.fillMethod = Image.FillMethod.Radial360;
+        throwRing.fillOrigin = (int)Image.Origin360.Top;
+        throwRing.fillAmount = 0f;
+        throwRing.transform.SetAsFirstSibling();
+        Label(th, "HOLD", 40, Color.white, new Vector2(0, 22), new Vector2(260, 50));
+        Label(th, "TO THROW", 26, new Color(1, 1, 1, 0.85f), new Vector2(0, -22), new Vector2(260, 40));
+        var hold = th.gameObject.AddComponent<Hold>();
+        hold.onDown = () => { TouchInput.PressThrow(); };
+        hold.onUp = TouchInput.ReleaseThrow;
+        th.gameObject.AddComponent<Juice>();
+
+        aimL = HoldButton(aimRoot, "‹  AIM", BR, new Vector2(-345, 510), Cyan);
+        aimR = HoldButton(aimRoot, "AIM  ›", BR, new Vector2(-115, 510), Cyan);
+        spinL = HoldButton(aimRoot, "‹  SPIN", BR, new Vector2(-345, 620), Pink);
+        spinR = HoldButton(aimRoot, "SPIN  ›", BR, new Vector2(-115, 620), Pink);
+
+        // camera + menu (top corners)
+        var cam = Button(root, "CAM", Vector2.zero, new Vector2(150, 84), new Color(0.2f, 0.55f, 0.78f), 30, TouchInput.PressCam);
+        Anchor(cam.rectTransform, new Vector2(1f, 1f), new Vector2(-105, -70));
+        var menu = Button(root, "MENU", Vector2.zero, new Vector2(170, 84), new Color(0.35f, 0.3f, 0.45f), 28, MenuTapped);
+        Anchor(menu.rectTransform, new Vector2(0f, 1f), new Vector2(115, -70));
+        menuBtnText = menu.GetComponentInChildren<Text>();
+
+        // menu-screen fullscreen button + portrait hint
+        var fs = Button(menuGroup.transform, "FULLSCREEN", Vector2.zero, new Vector2(280, 80), new Color(0.2f, 0.55f, 0.78f), 28,
+            () => Screen.fullScreen = !Screen.fullScreen);
+        Anchor(fs.rectTransform, new Vector2(1f, 1f), new Vector2(-170, -65));
+        fullBtn = fs.gameObject;
+        fullBtn.SetActive(false);
+
+        var hint = Rect("RotateHint", canvasT, new Vector2(0.5f, 0f), new Vector2(0, 40), new Vector2(1100, 90), new Vector2(0.5f, 0f));
+        Img(hint, rounded, new Color(0.05f, 0.04f, 0.11f, 0.92f));
+        Label(hint, "Turn your phone sideways for the best view", 34, Color.white, Vector2.zero, new Vector2(1060, 80));
+        rotateHint = hint.gameObject;
+        rotateHint.SetActive(false);
+    }
+
+    static void Anchor(RectTransform rt, Vector2 anchor, Vector2 pos)
+    {
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.anchoredPosition = pos;
+    }
+
+    Hold HoldButton(Transform p, string label, Vector2 anchor, Vector2 pos, Color accent)
+    {
+        var rt = Rect("Hold_" + label, p, anchor, pos, new Vector2(210, 92));
+        var img = Img(rt, rounded, new Color(accent.r * 0.45f, accent.g * 0.45f, accent.b * 0.45f, 0.85f));
+        img.raycastTarget = true;
+        Label(rt, label, 30, Color.white, Vector2.zero, new Vector2(200, 80));
+        rt.gameObject.AddComponent<Juice>();
+        var h = rt.gameObject.AddComponent<Hold>();
+        h.image = img; h.idle = img.color; h.active = accent;
+        return h;
+    }
+
+    void MenuTapped()
+    {
+        if (Time.unscaledTime - menuArmT < 2.5f) { menuArmT = -99f; game.BackToMenu(); return; }
+        menuArmT = Time.unscaledTime;
+    }
+
+    void ApplyLayout()
+    {
+        layoutTouch = touchMode;
+        if (touchMode)
+        {
+            // power panel + turn chip move to the bottom centre, between the thumbs
+            SetAnchor(powerRT, new Vector2(0.5f, 0f), new Vector2(0, 24));
+            SetAnchor(camChipRT, new Vector2(0.5f, 0f), new Vector2(0, 206));
+        }
+        else
+        {
+            powerRT.anchorMin = powerRT.anchorMax = powerRT.pivot = Vector2.zero; powerRT.anchoredPosition = powerPos0;
+            camChipRT.anchorMin = camChipRT.anchorMax = camChipRT.pivot = new Vector2(1f, 0f); camChipRT.anchoredPosition = camPos0;
+        }
+    }
+
+    static void SetAnchor(RectTransform rt, Vector2 a, Vector2 pos)
+    {
+        rt.anchorMin = rt.anchorMax = rt.pivot = a;
+        rt.anchoredPosition = pos;
+    }
+
+    void UpdateTouch(float dt, float t)
+    {
+        if (!touchMode)
+        {
+            var ts = Touchscreen.current;
+            if (Application.isMobilePlatform || (ts != null && ts.primaryTouch.press.isPressed)) touchMode = true;
+        }
+        if (touchMode != layoutTouch) ApplyLayout();
+        fullBtn.SetActive(touchMode);
+        rotateHint.SetActive(touchMode && Screen.height > Screen.width);
+
+        bool inGame = !game.InMenu && !game.IsGameOver;
+        Fade(touchGroup, touchMode && inGame, dt, true);
+        bool canAim = touchMode && inGame && game.ShowAimHud && game.IsMyTurn;
+        touchAimGroup.alpha = Mathf.MoveTowards(touchAimGroup.alpha, canAim ? 1f : 0.18f, dt * 5f);
+        touchAimGroup.interactable = touchAimGroup.blocksRaycasts = canAim;
+
+        TouchInput.Move = canAim ? stick.value.x : 0f;
+        TouchInput.Aim = canAim ? (aimR.held ? 1f : 0f) - (aimL.held ? 1f : 0f) : 0f;
+        TouchInput.Spin = canAim ? (spinR.held ? 1f : 0f) - (spinL.held ? 1f : 0f) : 0f;
+
+        throwRing.fillAmount = Mathf.Lerp(throwRing.fillAmount, canAim ? game.Power01 : 0f, 1f - Mathf.Exp(-dt * 25f));
+        throwImg.color = Color.Lerp(Pink, Color.white, canAim ? 0.08f + 0.08f * Mathf.Sin(t * 5f) : 0f);
+
+        bool armed = Time.unscaledTime - menuArmT < 2.5f;
+        menuBtnText.text = armed ? "SURE?" : "MENU";
+    }
+
+    /// <summary>Virtual joystick: drag inside the base; value is -1..1 on each axis.</summary>
+    public class Stick : MonoBehaviour, IPointerDownHandler, IDragHandler, IPointerUpHandler
+    {
+        public RectTransform knob;
+        public float radius = 110f;
+        public Vector2 value;
+
+        public void OnPointerDown(PointerEventData e) => OnDrag(e);
+        public void OnDrag(PointerEventData e)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform, e.position, e.pressEventCamera, out var lp);
+            lp = Vector2.ClampMagnitude(lp, radius);
+            knob.anchoredPosition = lp;
+            value = lp / radius;
+            if (Mathf.Abs(value.x) < 0.12f) value.x = 0f;   // dead zone
+        }
+        public void OnPointerUp(PointerEventData e) { value = Vector2.zero; knob.anchoredPosition = Vector2.zero; }
+        void OnDisable() { value = Vector2.zero; if (knob) knob.anchoredPosition = Vector2.zero; }
+    }
+
+    /// <summary>Press-and-hold button (multi-touch friendly).</summary>
+    public class Hold : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
+    {
+        public bool held;
+        public System.Action onDown, onUp;
+        public Image image;
+        public Color idle, active;
+        public void OnPointerDown(PointerEventData e) { held = true; onDown?.Invoke(); if (image) image.color = active; }
+        public void OnPointerUp(PointerEventData e) { held = false; onUp?.Invoke(); if (image) image.color = idle; }
+        void OnDisable() { if (held) onUp?.Invoke(); held = false; if (image) image.color = idle; }
     }
 
     static void Fade(CanvasGroup g, bool on, float dt, bool interactive)
@@ -652,4 +846,17 @@ public class BowlingUI : MonoBehaviour
         public void OnPointerDown(PointerEventData e) => target = 0.93f;
         public void OnPointerUp(PointerEventData e) => target = 1.07f;
     }
+}
+
+/// <summary>On-screen touch controls feed the game through this (alongside the keyboard).</summary>
+public static class TouchInput
+{
+    public static float Move, Aim, Spin;
+    static bool down, up, cam;
+    public static void PressThrow() => down = true;
+    public static void ReleaseThrow() => up = true;
+    public static void PressCam() => cam = true;
+    public static bool ConsumeThrowDown() { bool d = down; down = false; return d; }
+    public static bool ConsumeThrowUp() { bool u = up; up = false; return u; }
+    public static bool ConsumeCam() { bool c = cam; cam = false; return c; }
 }

@@ -261,6 +261,7 @@ public class BowlingSandbox : MonoBehaviour
     void Awake()
     {
         RestoreTime();
+        if (Application.isMobilePlatform) Application.targetFrameRate = 60;
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
@@ -854,6 +855,7 @@ public class BowlingSandbox : MonoBehaviour
         vig.intensity.Override(0.33f);
         vig.smoothness.Override(0.45f);
         var mb = prof.Add<MotionBlur>(true);
+        mb.active = !Application.isMobilePlatform;   // save GPU on phones
         mb.intensity.Override(0.2f);
         mb.quality.Override(MotionBlurQuality.Low);
         chroma = prof.Add<ChromaticAberration>(true);
@@ -922,7 +924,7 @@ public class BowlingSandbox : MonoBehaviour
             if (KeyPressed(Key.Escape)) { BackToMenu(); return; }
             if (KeyPressed(Key.R) && !IsOnline) { Restart(); return; }
             // MODULO camera cycle: AUTO -> ... -> OVERHEAD -> AUTO
-            if (KeyPressed(Key.C)) { cameraMode = (cameraMode + 1) % (cameras.Length + 1); sfx.Click(); }
+            if (KeyPressed(Key.C) || TouchInput.ConsumeCam()) { cameraMode = (cameraMode + 1) % (cameras.Length + 1); sfx.Click(); }
         }
 
         // pin orbit spins forever (slower behind the menu) - MODULO keeps the angle in 0..360
@@ -952,30 +954,31 @@ public class BowlingSandbox : MonoBehaviour
         UpdateAudio();
         UpdateBowler();
         UpdateCameraPriorities();
-        if (probe != null && Time.frameCount % (Application.platform == RuntimePlatform.WebGLPlayer ? 10 : 2) == 0) probe.RenderProbe();
+        if (probe != null && Time.frameCount % (Application.isMobilePlatform ? 30 : Application.platform == RuntimePlatform.WebGLPlayer ? 10 : 2) == 0) probe.RenderProbe();
     }
 
     void UpdateAiming()
     {
         if (Time.unscaledTime < inputBlockUntil) return;
         float half = laneWidth * 0.5f - BallRadius - 0.02f;
-        float h = (KeyHeld(Key.D) || KeyHeld(Key.RightArrow) ? 1f : 0f)
-                - (KeyHeld(Key.A) || KeyHeld(Key.LeftArrow) ? 1f : 0f);
+        float h = Mathf.Clamp((KeyHeld(Key.D) || KeyHeld(Key.RightArrow) ? 1f : 0f)
+                - (KeyHeld(Key.A) || KeyHeld(Key.LeftArrow) ? 1f : 0f) + TouchInput.Move, -1f, 1f);
         ballX = Mathf.Clamp(ballX + h * moveSpeed * Time.deltaTime, -half, half);
 
-        float a = (KeyHeld(Key.E) ? 1f : 0f) - (KeyHeld(Key.Q) ? 1f : 0f);
+        float a = Mathf.Clamp((KeyHeld(Key.E) ? 1f : 0f) - (KeyHeld(Key.Q) ? 1f : 0f) + TouchInput.Aim, -1f, 1f);
         aimAngle = Mathf.Clamp(aimAngle + a * aimSpeed * Time.deltaTime, -maxAimAngle, maxAimAngle);
 
-        float s = (KeyHeld(Key.X) ? 1f : 0f) - (KeyHeld(Key.Z) ? 1f : 0f);
+        float s = Mathf.Clamp((KeyHeld(Key.X) ? 1f : 0f) - (KeyHeld(Key.Z) ? 1f : 0f) + TouchInput.Spin, -1f, 1f);
         spin = Mathf.Clamp(spin + s * Time.deltaTime, -1f, 1f);
 
         PlaceBall();
 
-        if (KeyPressed(Key.Space))
+        if (KeyPressed(Key.Space) || TouchInput.ConsumeThrowDown())
         {
             chargeStart = Time.time;
             phase = Phase.Charging;
         }
+        else TouchInput.ConsumeThrowUp();   // drop a stale release
     }
 
     void UpdateCharging()
@@ -984,7 +987,7 @@ public class BowlingSandbox : MonoBehaviour
         float t = ((Time.time - chargeStart) / chargeCycleSeconds) % 2f;
         power01 = t <= 1f ? t : 2f - t;
 
-        if (KeyReleased(Key.Space))
+        if (KeyReleased(Key.Space) || TouchInput.ConsumeThrowUp())
             Roll();
     }
 
